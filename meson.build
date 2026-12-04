@@ -1,7 +1,7 @@
 project('speech-provider-piper',
         'rust',
         version: files('VERSION'),
-        license: 'GPL3',
+        license: 'GPL-3.0-or-later',
 	meson_version : '>= 0.58')
 
 version = meson.project_version()
@@ -37,3 +37,5 @@ install_data(
   'data' / 'ai.piper.Speech.Provider.metainfo.xml',
   install_dir: get_option('datadir') / 'metainfo',
 )
+
+subdir('tests')

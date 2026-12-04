@@ -4,3 +4,6 @@ __pycache__
 repo
 piper-voices
 piper-rt
+/target
+/build
+/tools/spiel-bench

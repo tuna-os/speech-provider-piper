@@ -1,2 +1,12 @@
-option('offline', type : 'boolean', value : false)
-option('voices_dir', type : 'string')
+option('offline', type : 'boolean', value : false,
+  description : 'Build with cargo --offline (vendored sources)')
+option('voices_dir', type : 'string',
+  description : 'Default voices directory (default: <datadir>/piper/voices)')
+option('libpiper_dir', type : 'string', value : '',
+  description : 'libpiper install prefix with include/piper.h and lib/libpiper.so (empty: compiler default search path)')
+option('libpiper_rpath', type : 'boolean', value : true,
+  description : 'Add an rpath to <libpiper_dir>/lib (also used for libonnxruntime next to libpiper)')
+option('espeak_data_dir', type : 'string', value : '',
+  description : 'espeak-ng-data built with libpiper (default: <libpiper_dir>/share/espeak-ng-data if it exists); overridable at run time with $PIPER_ESPEAK_DATA')
+option('test_voices_dir', type : 'string', value : '',
+  description : 'Voices directory for the D-Bus integration test (skipped when empty)')
