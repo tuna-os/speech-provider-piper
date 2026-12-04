@@ -8,6 +8,7 @@
   ],
   "command": "speech-provider-piper",
   "build-options": {
+    "libdir": "/app/lib",
     "append-path": "/usr/lib/sdk/rust-stable/bin",
     "env": {
       "CARGO_HOME": "/run/build/speech-provider-piper/cargo"
