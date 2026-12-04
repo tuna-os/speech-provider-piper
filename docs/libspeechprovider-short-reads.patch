@@ -1,0 +1,112 @@
+diff --git a/libspeechprovider/speech-provider-stream-reader.c b/libspeechprovider/speech-provider-stream-reader.c
+index 2b676cb..b9719d4 100644
+--- a/libspeechprovider/speech-provider-stream-reader.c
++++ b/libspeechprovider/speech-provider-stream-reader.c
+@@ -22,8 +22,30 @@
+ #include "speech-provider-stream-reader.h"
+ 
+ #include <fcntl.h>
++#include <errno.h>
+ #include <unistd.h>
+ 
++/* read() until `size` bytes have arrived: a pipe can return less than asked
++ * for when the writer's write() was larger than PIPE_BUF, and a short read
++ * here would desynchronise the stream. Returns FALSE on EOF or error. */
++static gboolean
++_read_all (int fd, void *buf, gsize size)
++{
++  guint8 *p = buf;
++  while (size > 0)
++    {
++      gssize n = read (fd, p, size);
++      if (n < 0 && errno == EINTR)
++        continue;
++      if (n <= 0)
++        return FALSE;
++      p += n;
++      size -= n;
++    }
++  return TRUE;
++}
++
++
+ /**
+  * SpeechProviderStreamReader:
+  *
+@@ -110,18 +132,22 @@ speech_provider_stream_reader_get_stream_header (
+   g_return_val_if_fail (SPEECH_PROVIDER_IS_STREAM_READER (self), FALSE);
+   g_assert (!self->stream_header_received);
+ 
+-  read (self->fd, &header, sizeof (SpeechProviderStreamHeader));
++  if (!_read_all (self->fd, &header, sizeof (SpeechProviderStreamHeader)))
++    return FALSE;
+   self->stream_header_received = TRUE;
+   return strncmp (header.version, SPEECH_PROVIDER_STREAM_PROTOCOL_VERSION, 4) ==
+          0;
+ }
+ 
++
+ static SpeechProviderChunkType
+ _get_next_chunk_type (SpeechProviderStreamReader *self)
+ {
+   if (self->next_chunk_type == SPEECH_PROVIDER_CHUNK_TYPE_NONE)
+     {
+-      read (self->fd, &self->next_chunk_type, sizeof (SpeechProviderChunkType));
++      if (!_read_all (self->fd, &self->next_chunk_type,
++                      sizeof (SpeechProviderChunkType)))
++        self->next_chunk_type = SPEECH_PROVIDER_CHUNK_TYPE_NONE;
+     }
+   return self->next_chunk_type;
+ }
+@@ -158,10 +184,19 @@ speech_provider_stream_reader_get_audio (SpeechProviderStreamReader *self,
+       return FALSE;
+     }
+ 
+-  read (self->fd, chunk_size, sizeof (guint32));
+-  *chunk = g_malloc (*chunk_size * sizeof (guint8));
+-  read (self->fd, *chunk, *chunk_size * sizeof (guint8));
+   self->next_chunk_type = SPEECH_PROVIDER_CHUNK_TYPE_NONE;
++  if (!_read_all (self->fd, chunk_size, sizeof (guint32)))
++    {
++      *chunk_size = 0;
++      return FALSE;
++    }
++  *chunk = g_malloc (*chunk_size * sizeof (guint8));
++  if (!_read_all (self->fd, *chunk, *chunk_size * sizeof (guint8)))
++    {
++      g_clear_pointer (chunk, g_free);
++      *chunk_size = 0;
++      return FALSE;
++    }
+   return TRUE;
+ }
+ 
+@@ -201,17 +236,25 @@ speech_provider_stream_reader_get_event (SpeechProviderStreamReader *self,
+       *event_type = SPEECH_PROVIDER_EVENT_TYPE_NONE;
+       return FALSE;
+     }
+-  read (self->fd, &event_data, sizeof (SpeechProviderEventData));
++  self->next_chunk_type = SPEECH_PROVIDER_CHUNK_TYPE_NONE;
++  if (!_read_all (self->fd, &event_data, sizeof (SpeechProviderEventData)))
++    {
++      *event_type = SPEECH_PROVIDER_EVENT_TYPE_NONE;
++      return FALSE;
++    }
+   *event_type = event_data.event_type;
+   *range_start = event_data.range_start;
+   *range_end = event_data.range_end;
+   if (event_data.mark_name_length)
+     {
+       char *name = g_malloc0 (event_data.mark_name_length * sizeof (char) + 1);
+-      read (self->fd, name, event_data.mark_name_length * sizeof (char));
++      if (!_read_all (self->fd, name, event_data.mark_name_length * sizeof (char)))
++        {
++          g_free (name);
++          return FALSE;
++        }
+       *mark_name = name;
+     }
+-  self->next_chunk_type = SPEECH_PROVIDER_CHUNK_TYPE_NONE;
+   return TRUE;
+ }
+ 
