@@ -4,98 +4,49 @@
   "runtime-version": "25.08",
   "sdk": "org.freedesktop.Sdk",
   "sdk-extensions": [
-    "org.freedesktop.Sdk.Extension.rust-nightly",
-    "org.freedesktop.Sdk.Extension.llvm20"
+    "org.freedesktop.Sdk.Extension.rust-stable"
   ],
   "command": "speech-provider-piper",
   "build-options": {
-    "prepend-path": "/usr/lib/sdk/rust-nightly/extra/sdk/rust-nightly/bin:/usr/lib/sdk/llvm17/bin:/app/sdk/bin",
-    "prepend-ld-library-path": "/usr/lib/sdk/llvm17/lib:/app/lib",
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
     "env": {
-      "RUSTFLAGS": "--remap-path-prefix =../ -L/app/lib",
       "CARGO_HOME": "/run/build/speech-provider-piper/cargo"
     }
   },
   "add-extensions": {
     "ai.piper.Speech.Provider.Voice": {
-        "merge-dirs": "extra",
-        "directory": "extensions",
-        "autodelete": true,
-        "subdirectories": true,
-        "no-autodownload": true,
-        "version": "1.0"
+      "merge-dirs": "extra",
+      "directory": "extensions",
+      "autodelete": true,
+      "subdirectories": true,
+      "no-autodownload": true,
+      "version": "1.0"
     }
   },
   "modules": [
     {
-      "name": "sonic",
-      "buildsystem": "simple",
-      "build-commands": [
-        "sed -i 's/usr/app/' Makefile",
-        "make",
-        "make install"
-      ],
-      "sources": [
-        {
-          "type": "git",
-          "url": "https://github.com/waywardgeek/sonic.git",
-          "commit": "8694c596378c24e340c09ff2cd47c065494233f1"
-        }
-      ]
-    },
-    {
-      "name": "espeak-ng",
-      "buildsystem": "autotools",
+      "name": "libpiper",
+      "buildsystem": "cmake-ninja",
+      "subdir": "libpiper",
       "config-opts": [
-        "--with-async=no",
-        "--with-mbrola=no",
-        "--with-sonic=no",
-        "--with-pcaudiolib=no",
-        "--with-klatt=no",
-        "--with-pcaudiolib=no",
-        "--with-speechplayer=no"
+        "-DCMAKE_BUILD_TYPE=Release"
       ],
-      "cleanup": [
-        "*.la"
-      ],
-      "no-parallel-make": true,
       "build-options": {
-        "ldflags": "-Wl,--allow-multiple-definition"
+        "//": "libpiper's CMake fetches its pinned espeak-ng and open_jtalk (git) and onnxruntime 1.22.0 (NuGet, SHA256-checked) at configure time",
+        "build-args": [
+          "--share=network"
+        ]
       },
+      "cleanup": [
+        "/bin/piper_exe",
+        "/include"
+      ],
       "sources": [
         {
           "type": "git",
-          "url": "https://github.com/eeejay/espeak-ng.git",
-          "branch": "rhasspy_main"
-        }
-      ],
-      "post-install": [
-        "ln -s /app/lib/libespeak-ng.so /app/lib/libespeak.so",
-        "ln -s /app/lib/libespeak-ng.a /app/lib/libespeak.a"
-      ]
-    },
-    {
-      "name": "ortrs",
-      "buildsystem": "simple",
-      "build-commands": [
-        "cp -r --no-target-directory ./lib /app/lib"
-      ],
-      "sources": [
-        {
-          "type": "archive",
-          "only-arches": [
-            "x86_64"
-          ],
-          "url": "https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.17.3/ortrs-msort_static-v1.17.3-x86_64-unknown-linux-gnu.tgz",
-          "sha256": "6faf334246a635808fcdac6d5550c4d56814b1e92cca5fc0642af41437bf071f"
-        },
-        {
-          "type": "archive",
-          "only-arches": [
-            "aarch64"
-          ],
-          "url": "https://parcel.pyke.io/v2/delivery/ortrs/packages/msort-binary/1.17.3/ortrs-msort_static-v1.17.3-aarch64-unknown-linux-gnu.tgz",
-          "sha256": "ca36fb040f127c5cafa081bac713240ee8c3f4d9f1bd7b789b789ffdd4885f0f"
+          "url": "https://github.com/OHF-Voice/piper1-gpl.git",
+          "tag": "v1.9.0",
+          "commit": "6383ff2c30fcae15d2a6a32aab6e9ebb5cd82d84"
         }
       ]
     },
@@ -104,13 +55,16 @@
       "buildsystem": "meson",
       "config-opts": [
         "-Dtests=false",
-        "-Ddocs=false"
+        "-Ddocs=false",
+        "-Dintrospection=false"
       ],
       "sources": [
         {
           "type": "git",
           "url": "https://github.com/project-spiel/libspeechprovider.git",
-          "branch": "main"
+          "//": "1.0.3: main renamed the library to libspeech-provider.so, which the Rust bindings (speech-provider-1.0) do not link",
+          "tag": "SPEECHPROVIDER_1_0_3",
+          "commit": "07e6a2a4f1df7149966588e57daf43336eba28ed"
         }
       ]
     },
@@ -119,16 +73,11 @@
       "buildsystem": "meson",
       "config-opts": [
         "-Doffline=true",
-        "-Dvoices_dir=/app/extensions/extra"
+        "-Dvoices_dir=/app/extensions/extra",
+        "-Dlibpiper_dir=/app",
+        "-Dlibpiper_rpath=false",
+        "-Despeak_data_dir=/app/share/espeak-ng-data"
       ],
-      "build-options": {
-        "ldflags": "--verbose",
-        "env": {
-          "ORT_LIB_LOCATION": "/app/lib",
-          "USE_SYSTEM_ESPEAK": "1",
-          "SYSTEM_SONIC_PREFIX": "/app"
-        }
-      },
       "sources": [
         "piper-cargo-source.json",
         {
